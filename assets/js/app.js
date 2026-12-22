@@ -12,6 +12,8 @@
   const client = createClient(config.supabaseUrl, config.supabasePublishableKey);
   let history = [];
   let ready = false;
+  let conversationId = null;
+  let userId = null;
 
   function addMessage(role, content) {
     const node = document.createElement("div");
@@ -24,14 +26,36 @@
 
   async function connect() {
     statusEl.textContent = "подключение…";
-    const { data: sessionData, error: sessionError } = await client.auth.getSession();
-    if (sessionError) throw sessionError;
-    if (!sessionData.session) {
-      const { error } = await client.auth.signInAnonymously();
-      if (error) throw new Error("Не удалось создать гостевую сессию. Включи Anonymous Sign-Ins в настройках Supabase Auth.");
+    let { data, error } = await client.auth.getSession();
+    if (error) throw error;
+    if (!data.session) {
+      const signed = await client.auth.signInAnonymously();
+      if (signed.error) throw new Error("Не удалось создать гостевую сессию. Включи Anonymous Sign-Ins в настройках Supabase Auth.");
+      data = await client.auth.getSession();
     }
+    const session = data.data?.session || data.session;
+    if (!session?.user?.id) throw new Error("Supabase не вернул пользовательскую сессию.");
+    userId = session.user.id;
     ready = true;
     statusEl.textContent = "облако подключено";
+  }
+
+  async function ensureConversation(firstMessage) {
+    if (conversationId) return conversationId;
+    const { data, error } = await client.from("conversations")
+      .insert({ user_id: userId, title: firstMessage.slice(0, 100) || "Новый разговор" })
+      .select("id").single();
+    if (error) throw error;
+    conversationId = data.id;
+    return conversationId;
+  }
+
+  async function saveMessage(role, content) {
+    const id = await ensureConversation(content);
+    const { error } = await client.from("messages").insert({
+      conversation_id: id, user_id: userId, role, content
+    });
+    if (error) throw error;
   }
 
   start.addEventListener("click", () => {
@@ -53,12 +77,14 @@
     send.disabled = true;
     const pending = addMessage("assistant", "Думаю…");
     try {
+      await saveMessage("user", text);
       const { data, error } = await client.functions.invoke("rtut-ai", { body: { messages: history.slice(-20) } });
       if (error) throw error;
       const answer = data?.answer;
       if (typeof answer !== "string" || !answer.trim()) throw new Error("Модель вернула пустой ответ.");
       pending.textContent = answer;
       history.push({ role: "assistant", content: answer });
+      await saveMessage("assistant", answer);
     } catch (error) {
       pending.textContent = "Не удалось получить ответ: " + (error.message || "ошибка соединения");
       history.pop();
