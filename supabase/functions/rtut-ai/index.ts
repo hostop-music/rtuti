@@ -9,8 +9,13 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   try {
-    const apiKey = Deno.env.get("GROQ_API_KEY");
-    if (!apiKey) return json({ error: "На сервере не настроен ключ модели." }, 503);
+    const apiKey = Deno.env.get("YANDEX_API_KEY");
+    const folderId = Deno.env.get("YANDEX_FOLDER_ID");
+    const modelName = Deno.env.get("YANDEX_MODEL") || "aliceai-llm/latest";
+
+    if (!apiKey || !folderId) {
+      return json({ error: "ИИ-провайдер ещё не подключён: администратору нужно задать YANDEX_API_KEY и YANDEX_FOLDER_ID в Supabase Secrets." }, 503);
+    }
 
     const body = await req.json();
     const messages = body?.messages;
@@ -30,11 +35,15 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Последнее сообщение должно быть от пользователя." }, 400);
     }
 
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    const response = await fetch("https://ai.api.cloud.yandex.net/v1/chat/completions", {
       method: "POST",
-      headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      headers: {
+        "Authorization": `Api-Key ${apiKey}`,
+        "OpenAI-Project": folderId,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({
-        model: "openai/gpt-oss-20b",
+        model: `gpt://${folderId}/${modelName}`,
         messages: [
           { role: "system", content: "Ты Ртуть, полезный русскоязычный ИИ-ассистент. Отвечай ясно, честно обозначай неопределённость и не выдумывай факты." },
           ...safeMessages,
@@ -45,7 +54,9 @@ Deno.serve(async (req: Request) => {
     });
 
     const result = await response.json();
-    if (!response.ok) return json({ error: "Провайдер модели временно недоступен.", details: result?.error?.message || null }, 502);
+    if (!response.ok) {
+      return json({ error: "Yandex AI Studio временно не принял запрос.", details: result?.message || result?.error?.message || null }, 502);
+    }
     const answer = result?.choices?.[0]?.message?.content;
     if (typeof answer !== "string" || !answer.trim()) return json({ error: "Модель не вернула текст." }, 502);
     return json({ answer });
