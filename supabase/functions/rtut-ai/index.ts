@@ -9,54 +9,35 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   try {
-    const apiKey = Deno.env.get("YANDEX_API_KEY");
-    const folderId = Deno.env.get("YANDEX_FOLDER_ID");
-    const modelName = Deno.env.get("YANDEX_MODEL") || "aliceai-llm/latest";
-
-    if (!apiKey || !folderId) {
-      return json({ error: "ИИ-провайдер ещё не подключён: администратору нужно задать YANDEX_API_KEY и YANDEX_FOLDER_ID в Supabase Secrets." }, 503);
-    }
+    const apiKey = Deno.env.get("CLOUDRU_API_KEY");
+    const modelName = Deno.env.get("CLOUDRU_MODEL") || "ai-sage/GigaChat3-10B-A1.8B";
+    if (!apiKey) return json({ error: "ИИ-провайдер ещё не подключён: для запуска нужен CLOUDRU_API_KEY в Supabase Secrets." }, 503);
 
     const body = await req.json();
     const messages = body?.messages;
-    if (!Array.isArray(messages) || messages.length === 0 || messages.length > 20) {
-      return json({ error: "Некорректная история диалога." }, 400);
-    }
+    if (!Array.isArray(messages) || messages.length === 0 || messages.length > 20) return json({ error: "Некорректная история диалога." }, 400);
 
     const safeMessages = messages.map((message: unknown) => {
       if (!message || typeof message !== "object") throw new Error("Invalid message");
       const item = message as { role?: string; content?: string };
-      if (!["user", "assistant"].includes(item.role || "") || typeof item.content !== "string" || item.content.length > 8000) {
-        throw new Error("Invalid message");
-      }
+      if (!["user", "assistant"].includes(item.role || "") || typeof item.content !== "string" || item.content.length > 8000) throw new Error("Invalid message");
       return { role: item.role, content: item.content };
     });
-    if (safeMessages[safeMessages.length - 1].role !== "user") {
-      return json({ error: "Последнее сообщение должно быть от пользователя." }, 400);
-    }
+    if (safeMessages[safeMessages.length - 1].role !== "user") return json({ error: "Последнее сообщение должно быть от пользователя." }, 400);
 
-    const response = await fetch("https://ai.api.cloud.yandex.net/v1/chat/completions", {
+    const response = await fetch("https://foundation-models.api.cloud.ru/v1/chat/completions", {
       method: "POST",
-      headers: {
-        "Authorization": `Api-Key ${apiKey}`,
-        "OpenAI-Project": folderId,
-        "Content-Type": "application/json",
-      },
+      headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: `gpt://${folderId}/${modelName}`,
-        messages: [
-          { role: "system", content: "Ты Ртуть, полезный русскоязычный ИИ-ассистент. Отвечай ясно, честно обозначай неопределённость и не выдумывай факты." },
-          ...safeMessages,
-        ],
+        model: modelName,
+        messages: [{ role: "system", content: "Ты Ртуть, полезный русскоязычный ИИ-ассистент. Отвечай ясно, честно обозначай неопределённость и не выдумывай факты." }, ...safeMessages],
         temperature: 0.7,
         max_tokens: 1200,
       }),
     });
 
     const result = await response.json();
-    if (!response.ok) {
-      return json({ error: "Yandex AI Studio временно не принял запрос.", details: result?.message || result?.error?.message || null }, 502);
-    }
+    if (!response.ok) return json({ error: "Cloud.ru Foundation Models временно не принял запрос.", details: result?.message || result?.error?.message || null }, 502);
     const answer = result?.choices?.[0]?.message?.content;
     if (typeof answer !== "string" || !answer.trim()) return json({ error: "Модель не вернула текст." }, 502);
     return json({ answer });
@@ -66,8 +47,5 @@ Deno.serve(async (req: Request) => {
 });
 
 function json(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
+  return new Response(JSON.stringify(data), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
