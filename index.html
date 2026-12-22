@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070809">
+  <title>Ртуть — личный интеллект</title>
+  <link rel="stylesheet" href="./assets/css/app.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./config/supabase.js"></script>
+  <script defer src="./assets/js/app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar"><a class="brand" href="./">РТУТЬ <span>личный интеллект</span></a><span id="connection" class="status">подключение…</span></header>
+    <section class="intro" id="intro"><div class="orb" aria-hidden="true"></div><p class="eyebrow">ПРОСТРАНСТВО ДЛЯ МЫСЛЕЙ</p><h1>Думай шире.</h1><p class="sub">Задай вопрос. Разберёмся вместе.</p><button id="start" class="primary">Начать разговор</button></section>
+    <section class="chat" aria-label="Чат с Ртутью">
+      <div id="messages" class="messages" aria-live="polite"><div class="welcome">Ртуть на связи. Напиши, с чего начнём.</div></div>
+      <form id="chat-form" class="composer"><textarea id="prompt" rows="1" maxlength="8000" placeholder="Напиши сообщение…" required></textarea><button id="send" type="submit" aria-label="Отправить">↑</button></form>
+      <p class="fineprint">Ответы генерируются облачной моделью. Не отправляй пароли и личные секреты.</p>
+    </section>
+  </main>
+</body>
+</html>
